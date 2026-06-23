@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>羽球雙打計分</title>
+<style>
+* { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+
+:root {
+  --deep:    #2d1b69;
+  --purple:  #5b3fa6;
+  --mid:     #7c5cbf;
+  --soft:    #a78bda;
+  --lavender:#e8e0f8;
+  --bg:      #f3f0fc;
+  --card:    #ffffff;
+  --text:    #1a1033;
+  --muted:   #7a6a9a;
+  --border:  #d4c8f0;
+  --yellow:  #f0b429;
+  --accent:  #e84c3d;
+  --win:     #4a2d9e;
+  --right-bg:#ede8fb;
+  --left-bg: #f5f0ff;
+}
+
+body { font-family:-apple-system,"Noto Sans TC",sans-serif; background:var(--bg); color:var(--text); min-height:100dvh; display:flex; flex-direction:column; }
+
+/* ── Header ── */
+header { background:var(--deep); color:#fff; padding:14px 16px 12px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:10; box-shadow:0 2px 8px rgba(45,27,105,.3); }
+header h1 { font-size:18px; font-weight:700; letter-spacing:.3px; }
+.header-meta { font-size:12px; color:var(--soft); }
+
+/* ── Meta bar ── */
+.meta-bar { background:var(--purple); color:#ddd4f8; font-size:13px; padding:8px 16px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.meta-bar select { background:rgba(255,255,255,.15); border:none; color:#fff; font-size:13px; border-radius:6px; padding:3px 8px; cursor:pointer; }
+.rule-hint { font-size:11px; color:rgba(255,255,255,.5); margin-left:auto; }
+
+main { padding:12px 12px 100px; display:flex; flex-direction:column; gap:12px; }
+
+/* ── Game card ── */
+.game-card { background:var(--card); border-radius:16px; overflow:hidden; box-shadow:0 1px 6px rgba(91,63,166,.12); }
+.game-header { background:var(--mid); color:#fff; font-size:14px; font-weight:600; padding:9px 14px; display:flex; align-items:center; justify-content:space-between; }
+.game-badge { font-size:11px; background:rgba(255,255,255,.2); border-radius:20px; padding:2px 10px; }
+.deuce-badge { font-size:11px; background:var(--yellow); color:#3a2600; border-radius:20px; padding:2px 10px; font-weight:700; animation:pulse 1s infinite; }
+@keyframes pulse { 0%,100%{opacity:1}50%{opacity:.5} }
+
+/* ── Score row ── */
+.score-row { display:grid; grid-template-columns:1fr auto 1fr; align-items:stretch; min-height:128px; }
+.team-block { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:12px 6px 8px; gap:4px; position:relative; transition:background .2s; }
+.team-block.serving { background:rgba(240,180,41,.07); }
+.team-names { font-size:11px; font-weight:600; color:var(--muted); text-align:center; cursor:pointer; line-height:1.4; }
+.big-score { font-size:72px; font-weight:800; line-height:1; color:var(--deep); letter-spacing:-2px; }
+.team-block.winning .big-score { color:var(--win); }
+.team-block.leading .big-score { color:var(--mid); }
+.score-btns { display:flex; gap:8px; margin-top:4px; }
+.btn-score { width:44px; height:44px; border-radius:50%; border:none; font-size:24px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:transform .1s; user-select:none; }
+.btn-score:active { transform:scale(.85); }
+.btn-plus { background:var(--deep); color:#fff; }
+.btn-minus { background:var(--bg); color:var(--muted); border:1px solid var(--border); }
+.btn-score:disabled { opacity:.3; }
+.vs-col { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0 5px; gap:3px; }
+.vs-text { font-size:10px; color:var(--muted); font-weight:600; }
+.colon { font-size:36px; font-weight:800; color:var(--border); line-height:1; }
+
+/* ── Court ── */
+.court-section { border-top:1px solid var(--bg); padding:10px 12px 10px; }
+.court-label { font-size:11px; color:var(--muted); font-weight:600; margin-bottom:6px; text-align:center; }
+
+/*
+  Visual layout (from viewer's perspective):
+  A隊: left side of net  →  left=far, right=near-net
+  B隊: right side of net →  left=near-net, right=far
+
+  Screen columns (4 cells):
+  [A-左場] [A-右場] | NET | [B-左場] [B-右場]
+  = A-far   A-near         B-near   B-far
+*/
+.court-wrap { display:grid; grid-template-columns:1fr 1fr 6px 1fr 1fr; border:1.5px solid var(--border); border-radius:10px; overflow:hidden; }
+.court-net { background:linear-gradient(180deg,var(--border) 0%,var(--mid) 50%,var(--border) 100%); }
+
+.c-cell {
+  padding:8px 4px 6px;
+  text-align:center;
+  cursor:pointer;
+  transition:background .15s;
+  border:0.5px solid var(--border);
+  min-height:64px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+}
+.c-cell.right-bg { background:var(--right-bg); }
+.c-cell.left-bg  { background:var(--left-bg); }
+.c-cell.serving-cell { background:#fff3c4; border:2px solid var(--yellow) !important; }
+.c-cell.dim { opacity:.18; cursor:default; pointer-events:none; }
+.c-cell.unset { opacity:.5; }
+.c-cell:disabled, .c-cell.done { pointer-events:none; }
+
+.ptag { font-size:12px; font-weight:700; color:var(--deep); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:68px; }
+.ppos { font-size:10px; color:var(--muted); }
+.sdot { width:8px; height:8px; border-radius:50%; background:var(--yellow); display:inline-block; margin-bottom:1px; }
+
+.court-col-hdr { display:grid; grid-template-columns:1fr 1fr 6px 1fr 1fr; padding:0 0 4px; }
+.court-col-hdr span { text-align:center; font-size:10px; color:var(--muted); }
+
+/* ── Win banner ── */
+.win-banner { display:none; background:linear-gradient(90deg,var(--deep),var(--purple)); color:#fff; text-align:center; font-size:15px; font-weight:700; padding:10px; }
+.win-banner.show { display:block; }
+
+/* ── Summary ── */
+.summary-card { background:var(--deep); border-radius:16px; padding:16px; color:#fff; }
+.summary-title { font-size:13px; color:var(--soft); margin-bottom:10px; font-weight:600; }
+.summary-row { display:flex; justify-content:space-around; align-items:center; }
+.sum-team { text-align:center; }
+.sum-name { font-size:12px; color:var(--soft); margin-bottom:2px; }
+.sum-players { font-size:10px; color:rgba(167,139,218,.7); margin-bottom:4px; }
+.sum-wins { font-size:44px; font-weight:800; }
+.sum-div { font-size:22px; color:rgba(255,255,255,.2); font-weight:700; }
+.set-history { margin-top:10px; display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
+.set-chip { background:rgba(255,255,255,.1); border-radius:8px; padding:4px 10px; font-size:12px; color:#ddd4f8; }
+.set-chip.wa { border-left:3px solid #b99ef8; }
+.set-chip.wb { border-left:3px solid #f89e9e; }
+.match-winner { margin-top:12px; background:var(--purple); border-radius:10px; padding:10px; text-align:center; font-size:15px; font-weight:700; display:none; }
+.match-winner.show { display:block; }
+
+/* ── Log ── */
+.log-card { background:var(--card); border-radius:16px; overflow:hidden; box-shadow:0 1px 4px rgba(91,63,166,.08); }
+.log-head { padding:10px 14px; font-size:13px; font-weight:600; color:var(--muted); border-bottom:1px solid var(--bg); display:flex; justify-content:space-between; align-items:center; }
+.log-clear { font-size:11px; color:var(--accent); cursor:pointer; }
+.log-list { max-height:160px; overflow-y:auto; }
+.log-item { display:flex; justify-content:space-between; padding:7px 14px; font-size:12px; border-bottom:1px solid var(--bg); }
+.log-item:last-child { border-bottom:none; }
+.log-item.hl { color:var(--win); font-weight:600; background:var(--lavender); }
+.log-item.dv { color:var(--muted); font-style:italic; background:var(--bg); justify-content:center; }
+.log-time { color:var(--muted); font-size:11px; flex-shrink:0; margin-left:8px; }
+.log-empty { padding:16px 14px; font-size:12px; color:var(--muted); text-align:center; }
+
+/* ── Bottom bar ── */
+.bottom-bar { position:fixed; bottom:0; left:0; right:0; background:var(--card); border-top:1px solid var(--border); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:10px; z-index:10; }
+.btn-action { flex:1; padding:13px; border-radius:12px; border:none; font-size:14px; font-weight:700; cursor:pointer; transition:transform .1s; }
+.btn-action:active { transform:scale(.96); }
+.btn-action:disabled { opacity:.4; }
+.btn-next  { background:var(--deep); color:#fff; }
+.btn-reset { background:var(--bg); color:var(--accent); border:1.5px solid var(--accent); }
+
+/* ── Overlay ── */
+.overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:100; align-items:center; justify-content:center; }
+.overlay.show { display:flex; }
+.ov-box { background:var(--card); border-radius:20px; padding:22px 18px; width:min(340px,92vw); }
+.ov-title { font-size:16px; font-weight:700; margin-bottom:14px; color:var(--deep); }
+.ov-inputs { display:flex; flex-direction:column; gap:10px; }
+.ov-row { display:flex; align-items:center; gap:8px; }
+.ov-lbl { font-size:13px; font-weight:600; color:var(--muted); width:32px; }
+.ov-inp { flex:1; padding:10px; font-size:15px; font-weight:700; border:1.5px solid var(--border); border-radius:8px; outline:none; color:var(--deep); }
+.ov-inp:focus { border-color:var(--mid); }
+.ov-btns { display:flex; gap:10px; margin-top:16px; }
+.ov-btn { flex:1; padding:12px; border-radius:10px; border:none; font-size:15px; font-weight:700; cursor:pointer; }
+.ov-ok  { background:var(--deep); color:#fff; }
+.ov-cancel { background:var(--bg); color:var(--muted); }
+
+/* ── Setup screen ── */
+.setup-screen { position:fixed; inset:0; background:var(--bg); z-index:200; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; gap:14px; overflow-y:auto; }
+.setup-screen.hidden { display:none; }
+.setup-emoji { font-size:36px; }
+.setup-title { font-size:22px; font-weight:800; color:var(--deep); }
+.setup-sub   { font-size:13px; color:var(--muted); }
+.setup-card  { background:var(--card); border-radius:16px; padding:16px; width:100%; max-width:340px; box-shadow:0 1px 6px rgba(91,63,166,.1); }
+.setup-team  { font-size:13px; font-weight:700; color:var(--mid); margin-bottom:10px; }
+.setup-row   { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+.setup-lbl   { font-size:13px; color:var(--muted); width:28px; text-align:right; }
+.setup-inp   { flex:1; padding:9px 10px; font-size:15px; font-weight:600; border:1.5px solid var(--border); border-radius:8px; outline:none; color:var(--deep); }
+.setup-inp:focus { border-color:var(--mid); }
+.btn-start   { background:var(--deep); color:#fff; border:none; border-radius:14px; padding:15px; font-size:16px; font-weight:700; width:100%; max-width:340px; cursor:pointer; }
+.btn-start:active { transform:scale(.97); }
+</style>
+</head>
+<body>
+
+<!-- Setup -->
+<div class="setup-screen" id="setupScreen">
+  <div class="setup-emoji">🏸</div>
+  <div class="setup-title">羽球雙打計分</div>
+  <div class="setup-sub">請輸入雙方球員名稱</div>
+  <div class="setup-card">
+    <div class="setup-team">🟣 A 隊</div>
+    <div class="setup-row"><span class="setup-lbl">A1</span><input class="setup-inp" id="sA1" placeholder="球員 A1" maxlength="8"></div>
+    <div class="setup-row"><span class="setup-lbl">A2</span><input class="setup-inp" id="sA2" placeholder="球員 A2" maxlength="8"></div>
+  </div>
+  <div class="setup-card">
+    <div class="setup-team">🔴 B 隊</div>
+    <div class="setup-row"><span class="setup-lbl">B1</span><input class="setup-inp" id="sB1" placeholder="球員 B1" maxlength="8"></div>
+    <div class="setup-row"><span class="setup-lbl">B2</span><input class="setup-inp" id="sB2" placeholder="球員 B2" maxlength="8"></div>
+  </div>
+  <button class="btn-start" onclick="startMatch()">開始比賽 →</button>
+</div>
+
+<!-- App -->
+<header>
+  <h1>🏸 羽球雙打</h1>
+  <span class="header-meta" id="hStatus">進行中</span>
+</header>
+<div class="meta-bar">
+  <span>模式：</span>
+  <select id="totalGames">
+    <option value="1" selected>單局</option>
+    <option value="3">三局兩勝</option>
+  </select>
+  <span class="rule-hint">21分・領先2勝・上限30</span>
+</div>
+<main id="gc"></main>
+<div class="bottom-bar">
+  <button class="btn-action btn-reset" onclick="confirmReset()">重置全場</button>
+  <button class="btn-action btn-next" id="btnNext" onclick="nextGame()" disabled>下一局 →</button>
+</div>
+
+<!-- Edit overlay -->
+<div class="overlay" id="editOverlay">
+  <div class="ov-box">
+    <div class="ov-title">修改球員名稱</div>
+    <div class="ov-inputs" id="editInputs"></div>
+    <div class="ov-btns">
+      <button class="ov-btn ov-cancel" onclick="closeEdit()">取消</button>
+      <button class="ov-btn ov-ok" onclick="saveEdit()">確認</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const WIN=21, CAP=30;
+
+let players=[['球員A1','球員A2'],['球員B1','球員B2']];
+// pos[team].p[playerIdx] = 'R'|'L'|null
+let games=[], gamesWon=[0,0], setHistory=[], log=[];
+
+function totalGames(){ return parseInt(document.getElementById('totalGames').value); }
+function neededWins(){ return Math.ceil(totalGames()/2); }
+function tShort(t){ return players[t][0]+'＆'+players[t][1]; }
+function now(){ const d=new Date(); return d.getHours().toString().padStart(2,'0')+':'+d.getMinutes().toString().padStart(2,'0'); }
+function addLog(msg,h=false,dv=false){ log.unshift({msg,h,dv,t:now()}); }
+function clearLog(){ log=[]; render(); }
+
+function initGame(){
+  games.push({ scores:[0,0], pos:[{p:[null,null]},{p:[null,null]}], server:null, over:false });
+}
+
+/* ── BWF doubles serving position rule ──
+   Server's score (own team) determines court:
+   even → right court, odd → left court
+   Partner goes to the other side.                          */
+function applyServerPos(gi, team, playerIdx){
+  const g=games[gi];
+  const score=g.scores[team];
+  const sPos = score%2===0 ? 'R' : 'L';
+  g.pos[team].p[playerIdx]   = sPos;
+  g.pos[team].p[1-playerIdx] = sPos==='R'?'L':'R';
+}
+
+function setServer(gi, team, playerIdx){
+  const g=games[gi];
+  if(g.over) return;
+  g.server={team, player:playerIdx};
+  applyServerPos(gi, team, playerIdx);
+  render();
+}
+
+function checkWin(gi){
+  const g=games[gi]; if(g.over) return;
+  const [a,b]=g.scores;
+  const w0=(a>=WIN&&a-b>=2)||a>=CAP;
+  const w1=(b>=WIN&&b-a>=2)||b>=CAP;
+  if(w0||w1){
+    g.over=true;
+    const w=w0?0:1;
+    gamesWon[w]++;
+    setHistory.push({scores:[...g.scores],winner:w});
+    addLog(`🏆 ${tShort(w)} 贏得第${gi+1}局！（${g.scores[0]}:${g.scores[1]}）`,true);
+  }
+}
+
+function changeScore(gi, team, delta){
+  const g=games[gi]; if(g.over) return;
+  const nv=g.scores[team]+delta;
+  if(nv<0||nv>CAP) return;
+  g.scores[team]=nv;
+  if(delta>0){
+    // rally scoring: winning team gets serve
+    if(g.server!==null && g.server.team!==team){
+      // service changes to scoring team
+      // keep the player who was already on correct side (R for even score)
+      const newScore=g.scores[team];
+      const needRight=newScore%2===0;
+      // figure out which player of scoring team should serve
+      // if positions known, pick the one on correct side; else keep player 0
+      let sp=0;
+      if(g.pos[team].p[0]!==null){
+        const p0right=g.pos[team].p[0]==='R';
+        sp = (needRight===p0right) ? 0 : 1;
+      }
+      g.server={team, player:sp};
+      applyServerPos(gi, team, sp);
+    } else if(g.server!==null && g.server.team===team){
+      // same team keeps serve, no position change
+    }
+    const scorer = g.server ? players[team][g.server.player] : players[team][0];
+    addLog(`${scorer} 得分 → ${g.scores[0]}:${g.scores[1]}`);
+  }
+  checkWin(gi);
+  render();
+}
+
+/* ── Court layout ──────────────────────────────────────────
+   Screen (portrait):
+   | A-左場 | A-右場 | NET | B-左場 | B-右場 |
+     (far)   (near)        (near)   (far)
+
+   BWF: facing the net from your side,
+   RIGHT court = your right hand side
+   A隊 faces right → A-right is on screen-right of A's area (near net)
+   B隊 faces left  → B-right is on screen-left of B's area (near net)
+
+   So on screen:
+   Col0=A-左(L) | Col1=A-右(R) | NET | Col2=B-左(L) | Col3=B-右(R)
+   A-右(R) is near net ✓  B-左(L) is near net ✓ (B faces opposite direction)
+*/
+function buildCourt(gi){
+  const g=games[gi];
+  // columns: A-L, A-R, NET, B-L, B-R
+  // For A (team 0): col0=L, col1=R
+  // For B (team 1): col2=L, col3=R
+  // But remember B faces opposite: B-R is far from net in real life,
+  // yet on screen B-L is closer to the net divider.
+  // We keep display as: A-left | A-right | net | B-left | B-right
+  // and label them correctly.
+
+  function cell(team, side){
+    const p=g.pos[team].p;
+    const isDone=g.over;
+    // find which player is at this side
+    let pIdx=-1;
+    if(p[0]===side) pIdx=0;
+    else if(p[1]===side) pIdx=1;
+
+    const bgClass=side==='R'?'right-bg':'left-bg';
+    const posLabel=side==='R'?'右場':'左場';
+
+    if(p[0]===null && p[1]===null){
+      // unassigned: show a placeholder for each side, click to set server
+      // by convention: R→p0, L→p1 as default before assignment
+      const defaultP=side==='R'?0:1;
+      const name=players[team][defaultP];
+      return `<div class="c-cell ${bgClass} unset" onclick="${isDone?'':'setServer('+gi+','+team+','+defaultP+')'}">
+        <div class="ptag" style="color:var(--muted)">${name}</div>
+        <div class="ppos">點此發球</div>
+      </div>`;
+    }
+
+    if(pIdx===-1){
+      return `<div class="c-cell ${bgClass} dim"></div>`;
+    }
+
+    const isServing=g.server&&g.server.team===team&&g.server.player===pIdx;
+    return `<div class="c-cell ${bgClass} ${isServing?'serving-cell':''}" onclick="${isDone?'':'setServer('+gi+','+team+','+pIdx+')'}">
+      ${isServing?'<span class="sdot"></span>':''}
+      <div class="ptag">${players[team][pIdx]}</div>
+      <div class="ppos">${posLabel}${isServing?' 🏸':''}</div>
+    </div>`;
+  }
+
+  return `
+    <div class="court-col-hdr">
+      <span>左場</span><span>右場</span><span></span><span>左場</span><span>右場</span>
+    </div>
+    <div class="court-wrap">
+      ${cell(0,'L')}
+      ${cell(0,'R')}
+      <div class="court-net"></div>
+      ${cell(1,'L')}
+      ${cell(1,'R')}
+    </div>`;
+}
+
+function isDeuce(gi){ const[a,b]=games[gi].scores; return a>=20&&b>=20&&a<CAP&&b<CAP; }
+
+/* ── Render ─────────────────────────────────────────────── */
+function render(){
+  const gc=document.getElementById('gc');
+  gc.innerHTML='';
+
+  games.forEach((g,gi)=>{
+    const [a,b]=g.scores;
+    const w0=(a>=WIN&&a-b>=2)||a>=CAP, w1=(b>=WIN&&b-a>=2)||b>=CAP;
+    const winner=w0?0:w1?1:null;
+    const deuce=isDeuce(gi);
+    const leading=a!==b?(a>b?0:1):null;
+
+    const badge=deuce&&!g.over
+      ?`<span class="deuce-badge">平手！需領先2分</span>`
+      :`<span class="game-badge">${g.over?(winner!==null?tShort(winner)+' 勝':'完成'):'進行中'}</span>`;
+
+    const scoreRow=[0,1].map(t=>`
+      <div class="team-block ${g.server&&g.server.team===t?'serving':''} ${winner===t?'winning':''} ${leading===t&&!g.over?'leading':''}">
+        <div class="team-names" onclick="openEdit()">${players[t][0]}<br>${players[t][1]}</div>
+        <div class="big-score">${g.scores[t]}</div>
+        <div class="score-btns">
+          <button class="btn-score btn-minus" onclick="changeScore(${gi},${t},-1)" ${g.over?'disabled':''}>−</button>
+          <button class="btn-score btn-plus"  onclick="changeScore(${gi},${t}, 1)" ${g.over?'disabled':''}>+</button>
+        </div>
+      </div>
+      ${t===0?'<div class="vs-col"><span class="vs-text">VS</span><span class="colon">:</span></div>':''}`
+    ).join('');
+
+    const card=document.createElement('div');
+    card.className='game-card';
+    card.innerHTML=`
+      <div class="game-header"><span>第 ${gi+1} 局</span>${badge}</div>
+      ${winner!==null?`<div class="win-banner show">🏆 ${tShort(winner)} 贏得本局！</div>`:''}
+      <div class="score-row">${scoreRow}</div>
+      <div class="court-section">
+        <div class="court-label">🏸 場地配置・點擊球員格設為發球員（A隊←網→B隊）</div>
+        ${buildCourt(gi)}
+      </div>`;
+    gc.appendChild(card);
+  });
+
+  // Summary
+  const mw=gamesWon[0]>=neededWins()?0:gamesWon[1]>=neededWins()?1:null;
+  const chips=setHistory.map((s,i)=>
+    `<div class="set-chip ${s.winner===0?'wa':'wb'}">第${i+1}局 ${s.scores[0]}:${s.scores[1]}</div>`
+  ).join('');
+  const sum=document.createElement('div');
+  sum.className='summary-card';
+  sum.innerHTML=`
+    <div class="summary-title">局數戰績</div>
+    <div class="summary-row">
+      <div class="sum-team"><div class="sum-name">A 隊</div><div class="sum-players">${players[0][0]} ／ ${players[0][1]}</div><div class="sum-wins">${gamesWon[0]}</div></div>
+      <div class="sum-div">—</div>
+      <div class="sum-team"><div class="sum-name">B 隊</div><div class="sum-players">${players[1][0]} ／ ${players[1][1]}</div><div class="sum-wins">${gamesWon[1]}</div></div>
+    </div>
+    ${setHistory.length?`<div class="set-history">${chips}</div>`:''}
+    <div class="match-winner ${mw!==null?'show':''}">🏆 ${mw!==null?tShort(mw)+' 贏得比賽！':''}</div>`;
+  gc.appendChild(sum);
+
+  // Log
+  const lc=document.createElement('div');
+  lc.className='log-card';
+  const items=log.length
+    ?log.slice(0,40).map(e=>`<div class="log-item ${e.h?'hl':''} ${e.dv?'dv':''}"><span>${e.msg}</span>${!e.dv?`<span class="log-time">${e.t}</span>`:''}</div>`).join('')
+    :'<div class="log-empty">尚無得分紀錄</div>';
+  lc.innerHTML=`<div class="log-head"><span>得分紀錄</span><span class="log-clear" onclick="clearLog()">清除</span></div><div class="log-list">${items}</div>`;
+  gc.appendChild(lc);
+
+  const canNext=games.length<totalGames()&&games[games.length-1].over&&mw===null;
+  document.getElementById('btnNext').disabled=!canNext;
+  document.getElementById('hStatus').textContent=mw!==null?tShort(mw)+' 勝':`第 ${games.length} 局`;
+}
+
+/* ── Edit overlay ── */
+function openEdit(){
+  document.getElementById('editInputs').innerHTML=
+    [[0,0],[0,1],[1,0],[1,1]].map(([t,p])=>`
+      <div class="ov-row">
+        <span class="ov-lbl">${['A','B'][t]}${p+1}</span>
+        <input class="ov-inp" id="ep${t}${p}" value="${players[t][p]}" maxlength="8">
+      </div>`).join('');
+  document.getElementById('editOverlay').classList.add('show');
+}
+function saveEdit(){
+  [[0,0],[0,1],[1,0],[1,1]].forEach(([t,p])=>{
+    const v=document.getElementById(`ep${t}${p}`).value.trim();
+    if(v) players[t][p]=v;
+  });
+  closeEdit(); render();
+}
+function closeEdit(){ document.getElementById('editOverlay').classList.remove('show'); }
+
+/* ── Game flow ── */
+function nextGame(){
+  if(games.length>=totalGames()||!games[games.length-1].over) return;
+  initGame();
+  addLog(`──── 第 ${games.length} 局開始 ────`,false,true);
+  render();
+  setTimeout(()=>document.querySelectorAll('.game-card')[games.length-1]?.scrollIntoView({behavior:'smooth',block:'start'}),100);
+}
+
+function confirmReset(){
+  if(confirm('確定要重置全場嗎？\n（球員名稱保留，分數歸零）')) resetAll();
+}
+function resetAll(){
+  games=[]; gamesWon=[0,0]; setHistory=[]; log=[];
+  initGame();
+  render();
+}
+
+/* ── Setup ── */
+function startMatch(){
+  const v=['sA1','sA2','sB1','sB2'].map(id=>document.getElementById(id).value.trim());
+  if(v[0]) players[0][0]=v[0]; if(v[1]) players[0][1]=v[1];
+  if(v[2]) players[1][0]=v[2]; if(v[3]) players[1][1]=v[3];
+  document.getElementById('setupScreen').classList.add('hidden');
+  initGame(); render();
+}
+
+/* ── Anti-zoom ── */
+document.addEventListener('touchstart',e=>{if(e.touches.length>1)e.preventDefault();},{passive:false});
+let _lt=0;
+document.addEventListener('touchend',e=>{const n=Date.now();if(n-_lt<300)e.preventDefault();_lt=n;},{passive:false});
+</script>
+</body>
+</html>
